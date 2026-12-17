@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gran Rifa – Elige tus números</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@500;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{--azul:#012169;--rojo:#CA102E}
+  body{font-family:'Barlow',system-ui,sans-serif;background:
+    radial-gradient(circle at 15% 0%,#0a3399 0,transparent 45%),
+    radial-gradient(circle at 100% 100%,#00123d 0,transparent 50%),var(--azul);background-attachment:fixed}
+  .titulo{font-family:'Barlow Condensed','Barlow',sans-serif;font-weight:800;letter-spacing:.01em}
+  .bola{transition:transform .15s,background-color .15s,color .15s}
+  .bola:not(:disabled):hover{transform:translateY(-3px) scale(1.1);background:#fff1f3}
+  .bola.sel{background:var(--rojo);color:#fff;border-color:#fff;transform:scale(1.1);animation:pop .3s}
+  @keyframes pop{0%{transform:scale(.75)}70%{transform:scale(1.25)}100%{transform:scale(1.1)}}
+  @keyframes sube{to{transform:translate(var(--dx),-120px) rotate(200deg);opacity:0}}
+  .conf{position:fixed;width:9px;height:9px;pointer-events:none;z-index:60;animation:sube .8s ease-out forwards}
+  .tab.act{background:var(--rojo);color:#fff;border-color:var(--rojo)}
+  @media (prefers-reduced-motion:reduce){.bola.sel,.conf{animation:none}}
+</style>
+</head>
+<body class="min-h-screen text-white pb-32">
+
+<header class="text-center px-4 pt-8 pb-4 max-w-4xl mx-auto">
+  <div class="inline-block bg-white rounded-2xl shadow-xl px-5 py-3 mb-6">
+    <img src="logom.jpg" alt="Monitora" class="h-14 sm:h-20 w-auto block" onerror="this.parentElement.style.display='none'">
+  </div>
+  <h1 id="titulo" class="titulo text-5xl sm:text-7xl uppercase leading-[.95]"></h1>
+  <div class="mx-auto my-4 h-1.5 w-24 bg-[#CA102E] rounded"></div>
+  <p class="text-xl sm:text-3xl font-bold text-blue-50">con el resultado del premio mayor de la <span class="text-white underline decoration-[#CA102E] decoration-4 underline-offset-4">Lotería de Boyacá</span></p>
+  <p class="mt-5 font-bold text-lg">Cada número cuesta <span id="precio" class="bg-white text-[#012169] rounded-md px-2 py-0.5"></span> · El ganador escoge el premio que prefiera</p>
+</header>
+
+<main class="max-w-5xl mx-auto px-3">
+
+  <!-- Motivo -->
+  <section class="bg-white/10 border border-white/20 border-l-8 border-l-[#CA102E] rounded-2xl p-5 sm:p-6 mb-8">
+    <p class="text-lg sm:text-xl leading-relaxed text-blue-50">Después de pasar el año haciendo tableros, indicadores y modelos econométricos, aplicamos la probabilidad a algo más divertido: una rifa privada. No podemos asegurarte que vas a ganar (eso sería sesgar la muestra), pero sí que el sistema bloquea cada número en segundos para que no haya "errores de digitación". <b class="text-white">¡Haz tu apuesta estadística!</b></p>
+  </section>
+
+  <!-- PREMIOS -->
+  <section class="grid md:grid-cols-3 gap-4 mb-8" id="premios"></section>
+
+  <!-- Progreso -->
+  <section class="bg-white/10 border border-white/20 rounded-2xl p-4 mb-5">
+    <div class="flex justify-between font-bold text-sm sm:text-base mb-2">
+      <span><span id="vendidos">0</span> vendidos</span>
+      <span id="estado" class="text-blue-200 text-xs sm:text-sm self-center">Cargando…</span>
+      <span><span id="libres">0</span> disponibles</span>
+    </div>
+    <div class="h-3 bg-white/20 rounded-full overflow-hidden"><div id="barra" class="h-full w-0 bg-[#CA102E] rounded-full transition-all duration-700"></div></div>
+  </section>
+
+  <!-- Caja de número -->
+  <section class="bg-white text-[#012169] rounded-3xl p-5 sm:p-8 mb-5 shadow-2xl border-b-8 border-[#CA102E] text-center">
+    <h2 class="titulo text-3xl sm:text-4xl uppercase">Escribe tu número de la suerte</h2>
+    <p class="text-slate-500 font-semibold">Tres cifras, de 000 a 999</p>
+    <input id="caja" type="text" inputmode="numeric" maxlength="3" placeholder="000" autocomplete="off" aria-label="Número de tres cifras"
+      class="mt-4 w-full max-w-xs mx-auto block text-center titulo text-8xl tracking-[.15em] rounded-2xl border-4 border-[#012169]/30 focus:border-[#CA102E] outline-none py-3 placeholder:text-slate-300 transition">
+    <p id="msgNum" class="mt-3 min-h-[2rem] font-extrabold text-lg"></p>
+    <div class="mt-3 flex flex-wrap gap-3 justify-center">
+      <button id="btnAgregar" disabled class="bg-[#CA102E] text-white font-extrabold text-lg rounded-full px-8 py-3 shadow-lg hover:brightness-110 active:scale-95 transition disabled:bg-slate-300 disabled:shadow-none disabled:cursor-not-allowed">Agregar a mi carrito</button>
+      <button id="btnAzar" class="border-2 border-[#012169]/30 font-bold rounded-full px-5 py-3 hover:bg-slate-100 active:scale-95 transition">🎲 Número al azar</button>
+    </div>
+  </section>
+
+  <!-- Carrito de juego -->
+  <section class="bg-white/10 border border-white/20 rounded-3xl p-5 mb-10">
+    <div class="flex items-center justify-between">
+      <h2 class="titulo text-3xl uppercase">🛒 Mi carrito de juego</h2>
+      <button id="btnLimpiar" class="text-sm font-bold underline text-blue-100 hover:text-white">Vaciar</button>
+    </div>
+    <div id="carrito" class="flex flex-wrap gap-2 mt-3 min-h-[3rem]"></div>
+    <div class="mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-white/20 pt-4">
+      <div>
+        <p class="text-blue-100 font-bold" id="detalleCarrito"></p>
+        <p class="text-blue-100 text-sm font-bold">Total a pagar</p>
+        <p id="totalCarrito" class="titulo text-5xl leading-none"></p>
+      </div>
+      <button id="btnContinuar" disabled class="bg-white text-[#012169] font-extrabold text-lg rounded-full px-8 py-3 shadow-lg hover:scale-105 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100">Continuar y pagar</button>
+    </div>
+  </section>
+</main>
+
+<!-- Modal -->
+<div id="modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4">
+  <div class="bg-white text-slate-800 w-full max-w-lg max-h-[95vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl border-t-8 border-[#CA102E]">
+    <div class="flex justify-between items-start">
+      <h2 class="titulo text-4xl text-[#012169] uppercase">Confirma tu participación</h2>
+      <button id="btnCerrar" class="text-3xl leading-none text-slate-400 hover:text-slate-700" aria-label="Cerrar">×</button>
+    </div>
+    <div class="mt-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+      <p class="font-bold text-sm text-slate-500">Tus números</p>
+      <div id="chips" class="flex flex-wrap gap-2 mt-1"></div>
+      <p class="mt-3 font-bold text-sm text-slate-500">Total a pagar</p>
+      <p id="totalModal" class="titulo text-5xl text-[#CA102E] leading-none"></p>
+      <p id="detalleModal" class="text-sm text-slate-500 mt-1"></p>
+    </div>
+    <div class="mt-4 space-y-3">
+      <input id="fNombre" placeholder="Nombre completo" autocomplete="name" class="w-full border-2 border-slate-200 focus:border-[#012169] rounded-xl px-4 py-3 font-semibold outline-none">
+      <input id="fCelular" placeholder="Número de celular" inputmode="tel" autocomplete="tel" class="w-full border-2 border-slate-200 focus:border-[#012169] rounded-xl px-4 py-3 font-semibold outline-none">
+      <input id="fCiudad" placeholder="Ciudad" autocomplete="address-level2" class="w-full border-2 border-slate-200 focus:border-[#012169] rounded-xl px-4 py-3 font-semibold outline-none">
+      <p id="error" class="hidden text-[#CA102E] font-bold text-sm"></p>
+    </div>
+    <div class="mt-4 bg-[#012169]/5 border-l-4 border-[#012169] rounded-lg p-4">
+      <p class="font-extrabold text-[#012169]">Cómo pagar</p>
+      <ul id="pasosPago" class="list-disc ml-5 mt-1 text-sm space-y-1"></ul>
+    </div>
+    <button id="btnEnviar" class="mt-5 w-full bg-[#25D366] hover:bg-[#1ebe5a] text-white font-extrabold text-lg rounded-full py-4 shadow-lg active:scale-95 transition">Enviar por WhatsApp</button>
+    <p class="text-xs text-center text-slate-500 mt-2">Se abrirá WhatsApp con tus datos listos para enviar.</p>
+  </div>
+</div>
+
+<script>
+/* ============ CONFIGURACIÓN: edita solo esta parte ============ */
+const CONFIG = {
+  titulo: 'Gran Rifa',           // se usa en el mensaje de WhatsApp
+  fechaJuego: 'sábado 16 de enero de 2027 a las 10:30 p. m.',
+  precio: 20000,                 // valor de cada número en COP
+  total: 1000,                   // 000 a 999
+  digitos: 3,
+  whatsapp: '573147911387',
+  archivo: 'rifa.xlsx',
+  refrescoSeg: 30,
+  carpetaFotos: '',              // fotos en la misma carpeta que index.html
+  premios: [
+    { nombre: 'PlayStation 5 Slim 1 TB', detalle: 'Con dos controles', fotos: ['ps5-1.jpg', 'ps5-2.jpg'] },
+    { nombre: 'Smart TV Samsung 55"',    detalle: 'Mini LED',          fotos: ['tv-1.jpg', 'tv-2.jpg'] },
+    { nombre: '$2.500.000 en efectivo',  detalle: 'Dinero en efectivo', fotos: ['efectivo-1.jpg', 'efectivo-2.jpg'] }
+  ],
+  pago: [
+    'Nequi / Daviplata: 314 791 1387 (cambia por tu dato real)',
+    'Bancolombia Ahorros: 000-000000-00 a nombre de TU NOMBRE',
+    'Envía el comprobante por WhatsApp junto con tus datos.',
+    'Tus números quedan confirmados cuando verifiquemos el pago.'
+  ]
+};
+/* ================================================================ */
+
+const COP = n => '$' + n.toLocaleString('es-CO') + ' COP';
+const fmt = n => String(n).padStart(CONFIG.digitos, '0');
+const $ = id => document.getElementById(id);
+const POR_PAG = 100;
+
+let ocupados = new Set(), seleccion = new Set(), cargado = false, pag = 0;
+
+// ---------- Premios ----------
+$('premios').innerHTML = CONFIG.premios.map(p => `
+  <article class="bg-white text-[#012169] rounded-2xl overflow-hidden shadow-xl border-b-4 border-[#CA102E]">
+    <div class="grid grid-cols-2 gap-0.5 bg-slate-200">
+      ${p.fotos.map(f => `<img src="${CONFIG.carpetaFotos}${f}" alt="${p.nombre}" loading="lazy" class="w-full aspect-[4/3] object-cover bg-slate-100"
+        onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 4 3%22><rect width=%224%22 height=%223%22 fill=%22%23e2e8f0%22/><text x=%222%22 y=%221.6%22 font-size=%220.3%22 text-anchor=%22middle%22 fill=%22%2364748b%22 font-family=%22sans-serif%22>Foto</text></svg>'">`).join('')}
+    </div>
+    <div class="p-4"><h3 class="titulo text-3xl uppercase leading-tight">${p.nombre}</h3><p class="text-slate-600 font-semibold">${p.detalle}</p></div>
+  </article>`).join('');
+
+// ---------- Lectura del Excel ----------
+async function leerOcupados() {
+  const r = await fetch(CONFIG.archivo + '?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('No se pudo leer ' + CONFIG.archivo);
+  const wb = XLSX.read(await r.arrayBuffer(), { type: 'array' });
+  const filas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+  const set = new Set();
+  filas.forEach(f => {
+    const k = {}; Object.keys(f).forEach(c => k[c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()] = f[c]);
+    const num = String(k.numero ?? k.number ?? '').trim();
+    const est = String(k.estado ?? '').toLowerCase().trim();
+    if (num !== '' && est !== '' && est !== 'disponible') set.add(fmt(parseInt(num, 10)));
+  });
+  return set;
+}
+
+async function refrescar(silencioso = true) {
+  try {
+    ocupados = await leerOcupados(); cargado = true;
+    const perdidos = [...seleccion].filter(n => ocupados.has(n));
+    perdidos.forEach(n => seleccion.delete(n));
+    if (perdidos.length) alert('Estos números ya no están disponibles: ' + perdidos.join(', ') + '. Los quitamos de tu selección.');
+    $('estado').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) {
+    if (!silencioso || !cargado) $('estado').textContent = 'No se pudo leer el Excel';
+    console.warn(e);
+  }
+  pintar();
+}
+
+// ---------- Caja de número y carrito ----------
+const caja = $('caja');
+
+function evaluar() {
+  const v = caja.value.replace(/\D/g, '').slice(0, 3); caja.value = v;
+  const m = $('msgNum'), btn = $('btnAgregar'); btn.disabled = true;
+  const pon = (txt, cls) => { m.textContent = txt; m.className = 'mt-3 min-h-[2rem] font-extrabold text-lg ' + cls; };
+  caja.classList.remove('!border-emerald-500', '!border-[#CA102E]');
+  if (v.length < 3) return pon(v ? 'Faltan ' + (3 - v.length) + (3 - v.length === 1 ? ' cifra' : ' cifras') : 'Escribe las 3 cifras de tu número', 'text-slate-400');
+  if (!cargado) return pon('Verificando disponibilidad…', 'text-slate-400');
+  if (ocupados.has(v)) { caja.classList.add('!border-[#CA102E]'); return pon('❌ El ' + v + ' ya no está disponible. Prueba con otro.', 'text-[#CA102E]'); }
+  if (seleccion.has(v)) return pon('Ya tienes el ' + v + ' en tu carrito', 'text-slate-500');
+  caja.classList.add('!border-emerald-500'); btn.disabled = false;
+  pon('✅ ¡El ' + v + ' está disponible!', 'text-emerald-600');
+}
+
+function renderCarrito() {
+  const nums = [...seleccion].sort(), n = nums.length;
+  $('carrito').innerHTML = n
+    ? nums.map(x => `<span class="inline-flex items-center gap-2 bg-white text-[#012169] titulo text-2xl rounded-full pl-4 pr-2 py-0.5">${x}<button data-q="${x}" class="w-6 h-6 rounded-full bg-[#CA102E] text-white text-base leading-none hover:brightness-110" aria-label="Quitar ${x}">×</button></span>`).join('')
+    : '<p class="text-blue-100 font-semibold self-center">Aún no has agregado números. ¡Escribe el primero arriba!</p>';
+  $('detalleCarrito').textContent = n ? `${n} ${n === 1 ? 'número' : 'números'} × ${COP(CONFIG.precio)}` : '';
+  $('totalCarrito').textContent = COP(n * CONFIG.precio);
+  $('btnContinuar').disabled = n === 0;
+}
+
+function pintar() {
+  const v = ocupados.size;
+  $('vendidos').textContent = v; $('libres').textContent = CONFIG.total - v;
+  $('barra').style.width = (v / CONFIG.total * 100) + '%';
+  evaluar(); renderCarrito();
+}
+
+function confeti(x, y) {
+  const cols = ['#CA102E', '#ffffff', '#4f7bff'];
+  for (let i = 0; i < 12; i++) {
+    const p = document.createElement('i'); p.className = 'conf';
+    p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.background = cols[i % 3];
+    p.style.setProperty('--dx', (Math.random() * 140 - 70) + 'px');
+    document.body.appendChild(p); setTimeout(() => p.remove(), 850);
+  }
+}
+
+async function agregar(e) {
+  const v = caja.value;
+  await refrescar();                      // revisa el Excel justo antes de agregar
+  if ($('btnAgregar').disabled) return;
+  seleccion.add(v); caja.value = '';
+  if (e && e.clientX) confeti(e.clientX, e.clientY); else { const r = $('btnAgregar').getBoundingClientRect(); confeti(r.left + r.width / 2, r.top); }
+  pintar(); caja.focus();
+}
+
+caja.addEventListener('input', evaluar);
+caja.addEventListener('keydown', e => { if (e.key === 'Enter') agregar(); });
+$('btnAgregar').onclick = agregar;
+$('btnAzar').onclick = () => {
+  const libres = []; for (let i = 0; i < CONFIG.total; i++) { const n = fmt(i); if (!ocupados.has(n) && !seleccion.has(n)) libres.push(n); }
+  if (!libres.length) return alert('No quedan números disponibles.');
+  caja.value = libres[Math.floor(Math.random() * libres.length)]; evaluar();
+};
+$('carrito').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { seleccion.delete(b.dataset.q); pintar(); } });
+$('btnLimpiar').onclick = () => { seleccion.clear(); pintar(); };
+
+// ---------- Modal y envío ----------
+function abrirModal() {
+  const nums = [...seleccion].sort(), n = nums.length;
+  $('chips').innerHTML = nums.map(x => `<span class="bg-[#012169] text-white font-extrabold rounded-full px-3 py-1">${x}</span>`).join('');
+  $('totalModal').textContent = COP(n * CONFIG.precio);
+  $('detalleModal').textContent = `${n} × ${COP(CONFIG.precio)}`;
+  $('pasosPago').innerHTML = CONFIG.pago.map(p => `<li>${p}</li>`).join('');
+  $('error').classList.add('hidden');
+  $('modal').classList.replace('hidden', 'flex');
+}
+$('btnContinuar').onclick = async () => { await refrescar(); if (seleccion.size) abrirModal(); };
+$('btnCerrar').onclick = () => $('modal').classList.replace('flex', 'hidden');
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal') $('btnCerrar').click(); });
+
+$('btnEnviar').onclick = async () => {
+  const nombre = $('fNombre').value.trim(), cel = $('fCelular').value.trim(), ciudad = $('fCiudad').value.trim();
+  const err = $('error'); err.classList.remove('hidden');
+  if (nombre.split(/\s+/).length < 2) return err.textContent = 'Escribe tu nombre completo (nombre y apellido).';
+  if (cel.replace(/\D/g, '').length < 10) return err.textContent = 'Escribe un celular válido de 10 dígitos.';
+  if (ciudad.length < 2) return err.textContent = 'Escribe tu ciudad.';
+  err.classList.add('hidden');
+
+  await refrescar();                       // verificación final contra el Excel
+  if (!seleccion.size) { $('btnCerrar').click(); return; }
+
+  const nums = [...seleccion].sort(), total = nums.length * CONFIG.precio;
+  const msg = [
+    `🎟️ *${CONFIG.titulo.toUpperCase()}*`, '',
+    `👤 *Nombre:* ${nombre}`,
+    `📱 *Celular:* ${cel}`,
+    `📍 *Ciudad:* ${ciudad}`, '',
+    `🔢 *Números (${nums.length}):* ${nums.join(', ')}`,
+    `💰 *Total a pagar:* ${COP(total)} (${nums.length} × ${COP(CONFIG.precio)})`, '',
+    '✅ Quiero reservar estos números. Envío el comprobante de pago a continuación.'
+  ].join('\n');
+  window.open(`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`, '_blank');
+};
+
+// ---------- Inicio ----------
+$('titulo').textContent = 'Juega el ' + CONFIG.fechaJuego;
+$('precio').textContent = COP(CONFIG.precio);
+pintar();
+refrescar(false);
+setInterval(refrescar, CONFIG.refrescoSeg * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refrescar(); });
+</script>
+</body>
+</html>
