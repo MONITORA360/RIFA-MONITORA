@@ -124,6 +124,7 @@ const CONFIG = {
   total: 1000,                   // 000 a 999
   digitos: 3,
   whatsapp: '573147911387',
+  apiUrl: 'https://script.google.com/macros/s/AKfycbzipYOuuDx_leTBpeXl-XWA9aedW5uC40jp0sFo32u0uKVPEye0RVKGBTKYLXpsNMBOOg/exec',                    // URL de Google Apps Script (reserva automática). Vacío = usa rifa.xlsx
   archivo: 'rifa.xlsx',
   refrescoSeg: 30,
   carpetaFotos: '',              // fotos en la misma carpeta que index.html
@@ -160,6 +161,10 @@ $('premios').innerHTML = CONFIG.premios.map(p => `
 
 // ---------- Lectura del Excel ----------
 async function leerOcupados() {
+  if (CONFIG.apiUrl) {
+    const r = await fetch(CONFIG.apiUrl + '?t=' + Date.now(), { cache: 'no-store' });
+    return new Set((await r.json()).map(n => fmt(parseInt(n, 10))));
+  }
   const r = await fetch(CONFIG.archivo + '?t=' + Date.now(), { cache: 'no-store' });
   if (!r.ok) throw new Error('No se pudo leer ' + CONFIG.archivo);
   const wb = XLSX.read(await r.arrayBuffer(), { type: 'array' });
@@ -284,9 +289,30 @@ $('btnEnviar').onclick = async () => {
     `📍 *Ciudad:* ${ciudad}`, '',
     `🔢 *Números (${nums.length}):* ${nums.join(', ')}`,
     `💰 *Total a pagar:* ${COP(total)} (${nums.length} × ${COP(CONFIG.precio)})`, '',
-    '✅ Quiero reservar estos números. Envío el comprobante de pago a continuación.'
+    CONFIG.apiUrl ? '✅ Mis números ya quedaron reservados en la página. Envío el comprobante de pago a continuación.' : '✅ Quiero reservar estos números. Envío el comprobante de pago a continuación.'
   ].join('\n');
-  window.open(`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`, '_blank');
+  const url = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
+  if (!CONFIG.apiUrl) { window.open(url, '_blank'); return; }
+
+  // Reserva automática: el servidor bloquea los números antes de abrir WhatsApp
+  const btn = $('btnEnviar'), txt = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Reservando tus números…';
+  try {
+    const res = await (await fetch(CONFIG.apiUrl, { method: 'POST', body: JSON.stringify({ numeros: nums, nombre, celular: cel, ciudad }) })).json();
+    if (!res.ok) {
+      const t = res.tomados || [];
+      t.forEach(n => seleccion.delete(n));
+      await refrescar();
+      if (!seleccion.size) { $('btnCerrar').click(); return alert('Estos números se acaban de ocupar: ' + t.join(', ') + '. Elige otros.'); }
+      abrirModal(); err.textContent = 'Se acaban de ocupar: ' + t.join(', ') + '. Los quitamos; revisa tu total y vuelve a enviar.'; err.classList.remove('hidden');
+      return;
+    }
+  } catch (e) {
+    err.textContent = 'No pudimos reservar tus números. Revisa tu conexión e inténtalo de nuevo.'; err.classList.remove('hidden');
+    return;
+  } finally { btn.disabled = false; btn.textContent = txt; }
+  seleccion.clear(); $('btnCerrar').click(); refrescar();
+  location.href = url;
 };
 
 // ---------- Inicio ----------
